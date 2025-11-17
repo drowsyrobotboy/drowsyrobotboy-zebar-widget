@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- Custom styles. -->
+    <link rel="stylesheet" type="text/css" href="./styles.css" />
+
+    <!-- Allows React to be run buildless via "text/babel" script below. -->
+    <script
+      src="https://unpkg.com/@babel/standalone@7.25.6/babel.min.js"
+      integrity="sha256-aS0B0wnsaDByLfE16h4MDCP1fQFccysd1YWOcV+gbBo="
+      crossorigin="anonymous"
+    ></script>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+      import React, {
+        useState,
+        useEffect,
+      } from 'https://esm.sh/react@18?dev';
+      import { createRoot } from 'https://esm.sh/react-dom@18/client?dev';
+      import * as zebar from 'https://esm.sh/zebar@3.0';
+
+      const providers = zebar.createProviderGroup({
+        glazewm: { type: 'glazewm' },
+        cpu: { type: 'cpu' },
+        memory: { type: 'memory' },
+      });
+
+      createRoot(document.getElementById('root')).render(<App />);
+
+      function App() {
+        const [output, setOutput] = useState(providers.outputMap);
+        const [currentTime, setCurrentTime] = useState(new Date());
+
+        useEffect(() => {
+          providers.onOutput(() => setOutput(providers.outputMap));
+        }, []);
+
+        // Update time every second
+        useEffect(() => {
+          const timer = setInterval(() => {
+            setCurrentTime(new Date());
+          }, 1000);
+          return () => clearInterval(timer);
+        }, []);
+
+        // Get current workspaces for this monitor
+        const currentWorkspaces = output.glazewm?.currentWorkspaces || [];
+        const tilingDirection = output.glazewm?.tilingDirection;
+
+        // Format time for different timezones
+        const timezones = [
+          { city: 'HYD', tz: 'Asia/Kolkata' },
+          { city: 'ASH', tz: 'America/New_York' },
+          { city: 'DAL', tz: 'America/Chicago' },
+          { city: 'LAX', tz: 'America/Los_Angeles' }
+        ];
+
+        const formatTimeForTz = (date, timezone) => {
+          const timeStr = date.toLocaleTimeString('en-US', {
+            timeZone: timezone,
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          });
+          const dayStr = date.toLocaleDateString('en-US', {
+            timeZone: timezone,
+            weekday: 'short'
+          });
+          return `${dayStr} ${timeStr}`;
+        };
+
+        return (
+          <div className="app">
+            <div className="left">
+              {currentWorkspaces.length > 0 ? (
+                currentWorkspaces.map((workspace) => (
+                  <div
+                    key={workspace.name}
+                    className={`chip ${workspace.hasFocus ? 'focused' : ''} ${
+                      workspace.isDisplayed ? 'displayed' : ''
+                    }`}
+                  >
+                    {workspace.displayName || workspace.name}
+                  </div>
+                ))
+              ) : (
+                <div className="chip">-</div>
+              )}
+            </div>
+            <div className="right">
+              <div className="timezone-container">
+                {timezones.map((tz) => (
+                  <div key={tz.city} className="timezone-item">
+                    <span className="tz-city">{tz.city}</span>
+                    <span className="tz-time">{formatTimeForTz(currentTime, tz.tz)}</span>
+                  </div>
+                ))}
+              </div>
+              {output.cpu && (
+                <div className="status-item" title="CPU Usage">
+                  <span className="icon">CPU</span>
+                  <span className={`value ${output.cpu.usage > 80 ? 'high' : ''}`}>
+                    {Math.round(output.cpu.usage)}%
+                  </span>
+                </div>
+              )}
+              {output.memory && (
+                <div className="status-item" title={`Memory: ${Math.round(output.memory.usage)}%`}>
+                  <span className="icon">RAM</span>
+                  <span className={`value ${output.memory.usage > 80 ? 'high' : ''}`}>
+                    {(output.memory.usedMemory / 1024 / 1024 / 1024).toFixed(2)}GB
+                  </span>
+                </div>
+              )}
+              {output.glazewm && (
+                <button
+                  className="tiling-toggle"
+                  onClick={() => output.glazewm.runCommand('toggle-tiling-direction')}
+                  title={`Tiling: ${tilingDirection}`}
+                >
+                  {tilingDirection === 'horizontal' ? '⬌' : '⬍'}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      }
+    </script>
+  </body>
+</html>
